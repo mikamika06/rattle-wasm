@@ -33,7 +33,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: rattle-wasm --crate-name NAME --output FILE.wasm [--census FILE] [--show WORD] [--stack-size BYTES] MIR...";
+    "usage: rattle-wasm (--crate-name NAME MIR... | --verdict-mir FILE) --output FILE.wasm [--census FILE] [--show WORD] [--stack-size BYTES]";
 
 struct Unit {
     functions: Vec<(ItemId, Name, PackedFunction)>,
@@ -59,6 +59,7 @@ fn run() -> Result<(), String> {
         words.push(word);
     }
     let mut crate_name = String::new();
+    let mut verdict = String::new();
     let mut output = String::new();
     let mut census = String::new();
     let mut shown = String::new();
@@ -68,6 +69,7 @@ fn run() -> Result<(), String> {
     while at < words.len() {
         let word = words[at].as_str();
         let takes_a_value = word == "--crate-name"
+            || word == "--verdict-mir"
             || word == "--output"
             || word == "--census"
             || word == "--show"
@@ -77,7 +79,15 @@ fn run() -> Result<(), String> {
                 return Err(String::from(USAGE));
             }
             if word == "--crate-name" {
+                if words[at + 1].is_empty() {
+                    return Err(String::from(USAGE));
+                }
                 crate_name = words[at + 1].clone();
+            } else if word == "--verdict-mir" {
+                if !verdict.is_empty() || words[at + 1].is_empty() {
+                    return Err(String::from(USAGE));
+                }
+                verdict = words[at + 1].clone();
             } else if word == "--output" {
                 output = words[at + 1].clone();
             } else if word == "--census" {
@@ -93,25 +103,39 @@ fn run() -> Result<(), String> {
             at += 1;
         }
     }
-    if crate_name.is_empty() || output.is_empty() || inputs.is_empty() {
+    if output.is_empty() {
         return Err(String::from(USAGE));
     }
 
-    let mut limits = CompilationConfig::default();
-    let mut units: Vec<Unit> = Vec::new();
-    for path in &inputs {
-        let (found, unit) = read_unit(path.as_str())?;
-        limits = found;
-        units.push(unit);
-    }
+    let (limits, main, units) = if verdict.is_empty() {
+        if crate_name.is_empty() || inputs.is_empty() {
+            return Err(String::from(USAGE));
+        }
+        let mut limits = CompilationConfig::default();
+        let mut units: Vec<Unit> = Vec::new();
+        for path in &inputs {
+            let (found, unit) = read_unit(path.as_str())?;
+            limits = found;
+            units.push(unit);
+        }
+        (limits, ItemId::root(crate_name.as_str()).child("main"), units)
+    } else {
+        if !crate_name.is_empty() || !inputs.is_empty() {
+            return Err(String::from(USAGE));
+        }
+        read_verdict(verdict.as_str())?
+    };
 
-    let main = ItemId::root(crate_name.as_str()).child("main");
     let mut program = Program::new(limits);
     let mut has_main = false;
     for unit in &units {
         for function in &unit.functions {
-            if function.0 == main && can_be_main(&function.2.get()) {
-                has_main = true;
+            if function.0 == main {
+                let valid = can_be_main(&function.2.get());
+                if !verdict.is_empty() && (has_main || !valid) {
+                    return Err(damaged(verdict.as_str()));
+                }
+                has_main = has_main || valid;
             }
             if !shown.is_empty() && function.1.as_str().contains(shown.as_str()) {
                 let text = show::function(function.1.as_str(), &function.2.get());
@@ -125,6 +149,9 @@ fn run() -> Result<(), String> {
     }
 
     if !has_main {
+        if !verdict.is_empty() {
+            return Err(format!("error: {} has no valid main function", verdict));
+        }
         return Err(format!(
             "error: {}::main is not a function with no parameters that returns a u8",
             crate_name
@@ -149,6 +176,9 @@ fn run() -> Result<(), String> {
     };
     let text = report::summary(&compiler, &output_module);
     let _ = std::io::stderr().write_all(text.as_bytes());
+    if !verdict.is_empty() && !compiler.unsupported.is_empty() {
+        return Err(String::from("error: unsupported statements in the verdict would compile to traps"));
+    }
     if !census.is_empty() {
         let counts = report::census(&compiler);
         if std::fs::write(census.as_str(), counts.as_bytes()).is_err() {
@@ -159,6 +189,42 @@ fn run() -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(_) => Err(format!("error: can't write {}", output)),
     }
+}
+
+fn read_verdict(path: &str) -> Result<(CompilationConfig, ItemId, Vec<Unit>), String> {
+    let Ok(file) = std::fs::read(path) else {
+        return Err(format!("error: can't read {}", path));
+    };
+    let Ok(payload) = encoding::strip_checksum(file.as_slice()) else {
+        return Err(damaged(path));
+    };
+    match decode_verdict(&mut Decoder::new(payload)) {
+        Some(program) => Ok(program),
+        None => Err(damaged(path)),
+    }
+}
+
+fn decode_verdict(input: &mut Decoder<'_>) -> Option<(CompilationConfig, ItemId, Vec<Unit>)> {
+    let limits = CompilationConfig::decode(input).ok()?;
+    let main = ItemId::decode(input).ok()?;
+    let mut units: Vec<Unit> = Vec::new();
+    let count = input.read_count().ok()?;
+    while units.len() < count {
+        units.push(decode_unit(input)?);
+    }
+    let runs = input.read_count().ok()?;
+    let mut index = 0;
+    let mut length = 0u64;
+    while index < runs {
+        let bytes = input.read_long_bytes().ok()?;
+        let zeros = u64::decode(input).ok()?;
+        length = length.checked_add(bytes.len() as u64)?.checked_add(zeros)?;
+        index += 1;
+    }
+    if input.len() != 0 {
+        return None;
+    }
+    Some((limits, main, units))
 }
 
 fn read_unit(path: &str) -> Result<(CompilationConfig, Unit), String> {
