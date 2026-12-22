@@ -16,7 +16,23 @@ crate_root() {
 
 crate_dependencies() {
   [ "$1" = library/core ] || echo library/core
-  sed -En 's|^ *(deps = \[)?"//([^"]*).*|\2|p' "$TREE/${1%:*}/BUILD.bazel"
+  local build="$TREE/${1%:*}/BUILD.bazel"
+  awk '
+    { sub(/#.*/, "") }
+    NR == FNR {
+      if ($1 == "deps" && $2 == "=") {
+        sub(/,$/, "", $3)
+        lists[$3] = 1
+      }
+      next
+    }
+    ($1 == "deps" || $1 in lists) && $2 == "=" && $3 ~ /^\[/ { open = 1 }
+    open {
+      if (sub(/\].*/, "")) open = 0
+      count = split($0, fields, "\"")
+      for (field = 2; field < count; field += 2)
+        if (index(fields[field], "//") == 1) print substr(fields[field], 3)
+    }' "$build" "$build"
 }
 
 crate_closure() (

@@ -73,7 +73,7 @@ the first three runs take 105 seconds and the others 20 minutes, 13 of them for 
 | upstream's `tests/first_programs` | 26 of 26, six of them ending in a panic; each also equals its `expected.txt` | none |
 | `tests/rattle` | 13 of 13, one ending in a panic and one in a stack overflow | none |
 | upstream's `tests/programs`, 122 programs in 57 folders (`by_hand` holds only libraries) | 103 same as the interpreter, 9 as declared in `BUILD.bazel` | 10, listed below |
-| upstream's other test folders, 606 programs | 514 same as the interpreter, 53 as declared in `BUILD.bazel` | 39, listed below |
+| upstream's other test folders, 606 programs | 516 same as the interpreter, 53 as declared in `BUILD.bazel` | 37, listed below |
 
 The 105: `allocator.app`, `allocator.dyn_app`, `allowing`, `allowing.fallible`, `allowing.frugal`, `allowing.growing`, `allowing.jumping`, `allowing.listed`, `allowing.logs`, `allowing.machine_code`, `allowing.marked`, `allowing.reading`, `allowing.system`, `asm_identity`, `assembly`, `assembly.avx512`, `assembly.avx512_copies`, `assembly.avx512_instructions`, `assembly.floats`, `assembly.fma`, `assembly.instructions`, `assembly.structs`, `bare`, `blocks`, `boxes`, `cancel`, `cat`, `cells`, `chosen`, `counter`, `cp.named`, `dekker`, `destructors.branch`, `destructors.cache`, `destructors.chain`, `destructors.counted`, `destructors.detached`, `destructors.diamond.top`, `destructors.initial`, `destructors.late`, `destructors.layers.app`, `destructors.layouts`, `destructors.merging`, `destructors.nested`, `destructors.uses.buffer`, `ended`, `endless`, `families.app`, `feeding.app`, `forks`, `head`, `hello`, `impl_trait.game`, `impl_trait.plumber`, `importing`, `inputs.echo`, `inputs.variable`, `keyed.app`, `keyed.bank`, `keyed.counting`, `keyed.in_order`, `keyed.oneshot`, `later.app`, `lending.reader`, `levels.app`, `levels.assembly`, `levels.claim`, `levels.instances`, `levels.linked`, `levels.printing`, `levels.specs`, `linear`, `linear.emptied`, `local`, `macros`, `migrating`, `mutex`, `noting`, `operations`, `orders.app`, `orders.rivals`, `owner.app`, `quadratic`, `quadratic.solve`, `queue.app`, `reports`, `reports.never`, `separate.c`, `set.app`, `shapes.app`, `showing`, `steps`, `steps.gauges`, `steps.natives`, `steps.payloads`, `steps.twins`, `text`, `tied`, `triples`, `triples.closure_specs`, `triples.marks.conditions`, `triples.marks`, `triples.reports`, `vec.app`, `writers`.
 
@@ -101,14 +101,14 @@ programs:
 | `dialect` | 161 | 159 | 2 | 0 |
 | `language` | 113 | 111 | 1 | 1 |
 | `ffi` | 26 | 1 | 1 | 24 |
-| `prover` | 25 | 23 | 0 | 2 |
+| `prover` | 25 | 25 | 0 | 0 |
 | `arrays` | 15 | 13 | 0 | 2 |
 | `files` | 6 | 1 | 3 | 2 |
 | `buffer_lists` | 3 | 0 | 1 | 2 |
 | `random`, `runner`, `unproved` | 2 each | 4 | 1 | 1 |
 | `alignment`, `deep`, `generate`, `outside`, `panic`, `rules` | 1 each | 6 | 0 | 0 |
 
-The 39 others:
+The 37 others:
 
 | Outcome | Programs | Why |
 |---|---|---|
@@ -117,7 +117,7 @@ The 39 others:
 | differs | `arrays/patterns` | It allocates 5 GiB, which ends in a heap overflow here |
 | differs | `buffer_lists/offsets` | It reads and writes its standard input and output at offsets, so they have to be files |
 | not run | `buffer_lists/messages`, `library/net.empty`, `library/net.options`, `library/net.sockets`, `library/net.threads`, `library/sequences.large_fills` | Their tests need a network, a signal or a limit |
-| no MIR | `language/macros.variables`, `prover/libraries.order`, `prover/vectors`, `random/sample` | They need build variables or build steps that the script does not do |
+| no MIR | `language/macros.variables`, `random/sample` | They need build variables or build steps that the script does not do |
 | no test upstream | `files/directories`, `files/same_file` | Upstream builds them and runs neither |
 
 These folders found six faults, each fixed with a test: a multiply-add that rounded twice
