@@ -8,7 +8,7 @@
 
 - **Rattle outside Linux.** Rattle targets only x86-64 Linux. rattle-wasm compiles Rattle programs to WebAssembly modules that run in a browser tab and under Node.
 - **A real program, unchanged.** A game of more than 6,000 lines compiles with no source changes into a 276 KB module and prints the same frame hash as the native build.
-- **Checked against upstream.** 643 of upstream's 754 test programs agree with upstream's own interpreter, and 62 more give the result their build file declares.
+- **Checked against upstream.** 645 of upstream's 754 test programs agree with upstream's own interpreter, and 62 more give the result their build file declares.
 - **Threads and coroutines.** Each thread is a worker on one shared memory. The game renders on up to eight.
 
 Started outside the Rattle project. The backend is new and unverified: no proof covers the code it produces.
@@ -30,10 +30,10 @@ the compiler that upstream's `bootstrap.sh` builds from the release of 17 Decemb
   upstream (four write files, and three of those pass the checks of `scripts/files.sh` on files in the
   host's memory; one prints from two threads in any order).
 - Of the 606 programs in upstream's other test folders (`tests/library` with 245, `tests/dialect` with
-  161, `tests/language` with 113 and fourteen smaller folders), 514 agree with the interpreter, 29 of
+  161, `tests/language` with 113 and fourteen smaller folders), 516 agree with the interpreter, 29 of
   them with threads and 30 with coroutines, and 53 more give what their `BUILD.bazel` declares. Of the
-  other 39, 22 call C, 3 hold a value larger than the 4 GiB of a module's memory and 1 asks for 5 GiB,
-  6 need a network, a signal or a limit, 1 needs its standard input and output to be files, 4 need build
+  other 37, 22 call C, 3 hold a value larger than the 4 GiB of a module's memory and 1 asks for 5 GiB,
+  6 need a network, a signal or a limit, 1 needs its standard input and output to be files, 2 need build
   steps that the test script does not do, and 2 have no test upstream.
   [docs/TESTING.md](docs/TESTING.md) names each.
 - A game of about 6,200 lines in four crates, [lanternwold](https://github.com/mikamika06/lanternwold),
