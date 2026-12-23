@@ -1,4 +1,4 @@
-# rattle-wasm
+# rattle-wasm: Anthropic's Rattle in the browser
 
 **Run Anthropic's [Rattle](https://github.com/anthropics/rattle) in a browser tab. A WebAssembly backend for Rattle's compiler, with a Minecraft-like game compiled by it that you can play right now.**
 
@@ -13,6 +13,15 @@
 
 Started outside the Rattle project. The backend is new and unverified: no proof covers the code it produces.
 Unofficial, not affiliated with or endorsed by Anthropic.
+
+## Can Rattle compile to WebAssembly?
+
+Not upstream: Rattle's compiler writes only static x86-64 Linux executables. rattle-wasm is a separate,
+unofficial backend. Rattle's compiler lowers a program to MIR, and rattle-wasm turns that MIR into a
+WebAssembly module that runs in a browser tab or under Node, with each thread a worker on one shared memory.
+The [game on the page](https://mikamika06.github.io/rattle-wasm/) is about 6,200 lines of Rattle compiled
+this way, unchanged, into a 276 KB module. To run a proved x86-64 executable itself in a browser, byte for
+byte, see [elf-in-browser](https://github.com/mikamika06/elf-in-browser), which runs it in an emulator instead.
 
 **What works today.** The generator, built by Rattle's own compiler, compiles Rattle programs to
 WebAssembly modules that run under Node and in a browser tab. Checked by running, on 19 December 2026 with
