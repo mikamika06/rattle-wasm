@@ -84,6 +84,31 @@ scripts/mir.sh out app app/src/main.rs helper
 out/rattle-wasm --crate-name app --output app.wasm out/{core,os,access,global,alloc,heap,std,helper,app}.rtm
 ```
 
+## Compiling a verdict's MIR
+
+With the compiler at `3237c1496`, add `--mir` to the `rattle verdict` command to write
+the whole program's MIR in place of the executable. Pass the resulting file alone:
+
+```sh
+out/rattle-wasm --verdict-mir program.verdict --output program.wasm
+```
+
+This takes the entry point, limits and all crates from one file. It checks the file checksum,
+reads the optimizer hints as a rope without using them, and checks that the input ends there.
+It rejects a separate `--crate-name`, any other MIR input and any statement reported as
+compiled to a trap. Use a fresh output path and check the exit status before using the file.
+
+Only use files from a trusted build with the same compiler revision. This format has no compiler
+version header. Its checksum cannot establish that a verdict ran or tell which axioms were used.
+Keep the verdict's diagnostics and any accompanying list of axioms. This command does not
+check a proof or establish that the WebAssembly module preserves the MIR's behavior.
+
+To build a small example with the templates from the released Rattle toolchain and test the CLI:
+
+```sh
+TOOL=out/rattle-wasm scripts/test-verdict.sh "$HOME/.rattle"
+```
+
 ## The game
 
 [lanternwold](https://github.com/mikamika06/lanternwold) at commit `2547ba5`, with no change to its source:
