@@ -111,6 +111,22 @@ impl<'p> Compiler<'p> {
                 }
                 self.finish(target, Class::I32)
             }
+            BinaryOp::Min(_) | BinaryOp::Max(_) => {
+                let to = self.wide_target(slot)?;
+                if matches!(operator, BinaryOp::Min(_)) {
+                    self.push_less(b, a, signed);
+                } else {
+                    self.push_less(a, b, signed);
+                }
+                self.f.code.if_();
+                self.f.code.local_get(b.0);
+                self.f.code.local_set(a.0);
+                self.f.code.local_get(b.1);
+                self.f.code.local_set(a.1);
+                self.f.code.end();
+                self.store_halves(to, a.0, a.1);
+                Ok(())
+            }
             BinaryOp::Lt => {
                 self.push_less(a, b, signed);
                 self.finish(target, Class::I32)
@@ -375,6 +391,85 @@ impl<'p> Compiler<'p> {
         }
     }
 
+    fn push_wide_float(&mut self, a: (u32, u32), signed: bool, format: mir::Format) {
+        let double = matches!(format, mir::Format::Binary64);
+        let negative = self.temp(ValType::I32);
+        if signed {
+            self.f.code.local_get(a.1);
+            self.f.code.i64_const(0);
+            self.f.code.op(op::I64_LT_S);
+            self.f.code.local_set(negative);
+            self.negate_when(negative, a.0, a.1);
+        }
+        let shift = self.temp(ValType::I64);
+        let top = self.temp(ValType::I64);
+        self.f.code.i64_const(64);
+        self.f.code.local_get(a.1);
+        self.f.code.op(op::I64_CLZ);
+        self.f.code.op(op::I64_SUB);
+        self.f.code.local_set(shift);
+        self.f.code.local_get(a.0);
+        self.f.code.local_set(top);
+        self.f.code.local_get(shift);
+        self.f.code.i64_const(0);
+        self.f.code.op(op::I64_NE);
+        self.f.code.if_();
+        self.f.code.local_get(a.1);
+        self.f.code.i64_const(64);
+        self.f.code.local_get(shift);
+        self.f.code.op(op::I64_SUB);
+        self.f.code.op(op::I64_SHL);
+        self.f.code.local_get(a.0);
+        self.f.code.i64_const(1);
+        self.f.code.op(op::I64_SHR_U);
+        self.f.code.local_get(shift);
+        self.f.code.i64_const(1);
+        self.f.code.op(op::I64_SUB);
+        self.f.code.op(op::I64_SHR_U);
+        self.f.code.op(op::I64_OR);
+        self.f.code.local_get(a.0);
+        self.f.code.i64_const(64);
+        self.f.code.local_get(shift);
+        self.f.code.op(op::I64_SUB);
+        self.f.code.op(op::I64_SHL);
+        self.f.code.i64_const(0);
+        self.f.code.op(op::I64_NE);
+        self.f.code.op(op::I64_EXTEND_I32_U);
+        self.f.code.op(op::I64_OR);
+        self.f.code.local_set(top);
+        self.f.code.end();
+        self.f.code.local_get(top);
+        if double {
+            self.f.code.op(op::F64_CONVERT_I64_U);
+            self.f.code.local_get(shift);
+            self.f.code.i64_const(1023);
+            self.f.code.op(op::I64_ADD);
+            self.f.code.i64_const(52);
+            self.f.code.op(op::I64_SHL);
+            self.f.code.op(op::F64_REINTERPRET_I64);
+            self.f.code.op(op::F64_MUL);
+        } else {
+            self.f.code.op(op::F32_CONVERT_I64_U);
+            self.f.code.local_get(shift);
+            self.f.code.i64_const(127);
+            self.f.code.op(op::I64_ADD);
+            self.f.code.i64_const(23);
+            self.f.code.op(op::I64_SHL);
+            self.f.code.op(op::I32_WRAP_I64);
+            self.f.code.op(op::F32_REINTERPRET_I32);
+            self.f.code.op(op::F32_MUL);
+        }
+        if signed {
+            let result = self.temp(if double { ValType::F64 } else { ValType::F32 });
+            self.f.code.local_set(result);
+            self.f.code.local_get(result);
+            self.f.code.op(if double { op::F64_NEG } else { op::F32_NEG });
+            self.f.code.local_get(result);
+            self.f.code.local_get(negative);
+            self.f.code.op(op::SELECT);
+        }
+    }
+
     fn negate_when(&mut self, wanted: u32, low: u32, high: u32) {
         self.f.code.local_get(wanted);
         self.f.code.if_();
@@ -403,7 +498,8 @@ impl<'p> Compiler<'p> {
         slot: Slot,
         target: Local,
     ) -> Lower<()> {
-        if kind == CastKind::Bits || kind == CastKind::Rounding {
+        let to_float = matches!(goal, Scalar::Float(_)) && is_wide(origin);
+        if kind == CastKind::Bits || (kind == CastKind::Rounding && !to_float) {
             return no("a 128-bit cast of this kind");
         }
         if is_wide(origin) && is_wide(goal) {
@@ -460,19 +556,7 @@ impl<'p> Compiler<'p> {
                 self.finish(target, scalar_class(goal))
             }
             Scalar::Float(format) => {
-                if is_signed(origin) {
-                    return no("a cast from a signed 128-bit integer to a float");
-                }
-                self.f.code.local_get(a.1);
-                self.f.code.op(op::F64_CONVERT_I64_U);
-                self.f.code.f64_const_bits(0x43f0_0000_0000_0000);
-                self.f.code.op(op::F64_MUL);
-                self.f.code.local_get(a.0);
-                self.f.code.op(op::F64_CONVERT_I64_U);
-                self.f.code.op(op::F64_ADD);
-                if matches!(format, mir::Format::Binary32) {
-                    self.f.code.op(op::F32_DEMOTE_F64);
-                }
+                self.push_wide_float(a, is_signed(origin), format);
                 self.finish(target, scalar_class(goal))
             }
             _ => no("a cast from 128 bits to this type"),

@@ -352,3 +352,82 @@ fn treats_atomics_as_plain_memory() {
     case.add("main", main);
     assert_eq!(case.status(), 5 + 15 + 40 + 40 + 1);
 }
+
+#[test]
+fn takes_the_least_and_greatest_of_128_bits() {
+    let negative: u128 = (-253i128) as u128;
+    let positive: u128 = (1 << 90) | 7;
+    let cases: &[(&str, BinaryOp, Ty, u8)] = &[
+        ("min_unsigned", BinaryOp::Min(Mode::Wrapping), U128, 7),
+        ("max_unsigned", BinaryOp::Max(Mode::Wrapping), U128, 3),
+        ("min_signed", BinaryOp::Min(Mode::Wrapping), I128, 3),
+        ("max_signed", BinaryOp::Max(Mode::Wrapping), I128, 7),
+    ];
+    for (name, operator, ty, expected) in cases {
+        let mut case = Case::new(&format!("extreme_{}", name));
+        let mut main = Fun::new(&[], U8, &[*ty, U8]);
+        main.body.push(&Statement::Assign(
+            0,
+            Rvalue::Binary(
+                *operator,
+                *ty,
+                Operand::constant(*ty, negative),
+                Operand::constant(*ty, positive),
+            ),
+        ));
+        main.body.push(&Statement::Assign(1, Rvalue::TruncatingCast(*ty, U8, l(0))));
+        main.body.push(&Statement::Return(l(1)));
+        case.add("main", main);
+        assert_eq!(case.status(), *expected as i32, "{}", name);
+    }
+}
+
+#[test]
+fn rounds_128_bits_to_floats_once() {
+    use mir::Format;
+    let f64_ty = Ty::Float(Format::Binary64);
+    let f32_ty = Ty::Float(Format::Binary32);
+    let unsigned: &[u128] = &[
+        0,
+        1,
+        u64::MAX as u128,
+        (1 << 64) | 1,
+        (((1u128 << 52) | 1) << 64) | ((1 << 63) - 1),
+        (((1u128 << 52) | 1) << 64) | (1 << 63),
+        (1 << 127) | (1 << 74) | 1,
+        (1 << 100) + 12345,
+        u128::MAX,
+    ];
+    let signed: &[i128] = &[
+        -1,
+        i128::MIN,
+        i128::MAX,
+        -(1 << 70) - 12345,
+        -((((1i128 << 52) | 1) << 64) | ((1 << 63) - 1)),
+    ];
+    let mut values: Vec<(Ty, u128, u64, u64)> = Vec::new();
+    for value in unsigned {
+        values.push((U128, *value, (*value as f64).to_bits(), (*value as f32).to_bits() as u64));
+    }
+    for value in signed {
+        values.push((I128, *value as u128, (*value as f64).to_bits(), (*value as f32).to_bits() as u64));
+    }
+    for (index, (ty, bits, double, single)) in values.iter().enumerate() {
+        for (float, expected) in [(f64_ty, *double), (f32_ty, *single)] {
+            let mut case = Case::new(&format!("wide_float_{}_{}", index, expected));
+            let mut main = Fun::new(&[], U8, &[float, Ty::Bool, U8]);
+            main.body.push(&Statement::Assign(
+                0,
+                Rvalue::RoundingCast(Mode::Wrapping, *ty, float, Operand::constant(*ty, *bits)),
+            ));
+            main.body.push(&Statement::Assign(
+                1,
+                Rvalue::Binary(BinaryOp::Eq, float, l(0), c(float, expected)),
+            ));
+            main.body.push(&Statement::Assign(2, Rvalue::Cast(Ty::Bool, U8, l(1))));
+            main.body.push(&Statement::Return(l(2)));
+            case.add("main", main);
+            assert_eq!(case.status(), 1, "{:?} {:#x} as {:?}", ty, bits, float);
+        }
+    }
+}
