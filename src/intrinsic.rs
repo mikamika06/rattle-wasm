@@ -258,6 +258,10 @@ impl<'p> Compiler<'p> {
                 self.finish(target, scalar_class(scalar))
             }
             Intrinsic::Spawn => {
+                if self.options.single_thread {
+                    self.f.code.i32_const(0);
+                    return self.finish(target, Class::I32);
+                }
                 if !self.carried.threaded {
                     self.carried.threaded = true;
                     self.changed = true;

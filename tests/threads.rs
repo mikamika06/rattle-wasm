@@ -316,3 +316,25 @@ fn a_program_without_a_spawn_keeps_its_own_memory() {
 fn contains(bytes: &[u8], needle: &[u8]) -> bool {
     bytes.windows(needle.len()).any(|window| window == needle)
 }
+
+#[test]
+fn a_single_thread_build_refuses_to_spawn() {
+    let mut case = Case::new("single_thread_spawn");
+    case.single_thread = true;
+    let work = case.id("work");
+    worker(&mut case);
+    let mut main = Fun::new(&[], U8, &[Ty::RawPointer, Ty::RawPointer, Ty::Bool]);
+    main.body.push(&intrinsic(0, Intrinsic::MapPages, &[c(U64, 65536)]));
+    main.body.push(&Statement::Assign(1, Rvalue::FunctionPointer(FunctionRef::Function(work, List::empty()))));
+    main.body.push(&intrinsic(2, Intrinsic::Spawn, &[l(1), l(0), c(U64, 0)]));
+    let mut refused = BodyBuf::new();
+    let mut fine = BodyBuf::new();
+    refused.push(&Statement::Return(c(U8, 201)));
+    fine.push(&Statement::Return(c(U8, 7)));
+    main.body.push_cond(l(2), &mut fine, &mut refused);
+    main.body.push(&Statement::Return(c(U8, 9)));
+    case.add("main", main);
+    let outcome = case.run();
+    assert_eq!(outcome.status, 201, "{}", outcome.stderr);
+    assert!(!outcome.report.contains("rattle.spawn"), "{}", outcome.report);
+}

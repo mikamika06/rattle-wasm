@@ -44,6 +44,7 @@ pub struct Options {
     pub stack_bytes: u32,
     pub thread_stack_bytes: u32,
     pub max_passes: u32,
+    pub single_thread: bool,
 }
 
 impl Options {
@@ -52,6 +53,7 @@ impl Options {
             stack_bytes: 8 << 20,
             thread_stack_bytes: 2 << 20,
             max_passes: 12,
+            single_thread: false,
         }
     }
 }

@@ -33,7 +33,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: rattle-wasm (--crate-name NAME MIR... | --verdict-mir FILE) --output FILE.wasm [--census FILE] [--show WORD] [--stack-size BYTES]";
+    "usage: rattle-wasm (--crate-name NAME MIR... | --verdict-mir FILE) --output FILE.wasm [--census FILE] [--show WORD] [--stack-size BYTES] [--single-thread]";
 
 struct Unit {
     functions: Vec<(ItemId, Name, PackedFunction)>,
@@ -64,6 +64,7 @@ fn run() -> Result<(), String> {
     let mut census = String::new();
     let mut shown = String::new();
     let mut stack = String::new();
+    let mut single_thread = false;
     let mut inputs: Vec<String> = Vec::new();
     let mut at = 0;
     while at < words.len() {
@@ -74,7 +75,10 @@ fn run() -> Result<(), String> {
             || word == "--census"
             || word == "--show"
             || word == "--stack-size";
-        if takes_a_value {
+        if word == "--single-thread" {
+            single_thread = true;
+            at += 1;
+        } else if takes_a_value {
             if at + 1 >= words.len() {
                 return Err(String::from(USAGE));
             }
@@ -159,6 +163,7 @@ fn run() -> Result<(), String> {
     }
 
     let mut options = Options::new();
+    options.single_thread = single_thread;
     if !stack.is_empty() {
         let bytes = match stack.parse::<u32>() {
             Ok(bytes) => bytes,

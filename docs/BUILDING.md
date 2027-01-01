@@ -74,6 +74,8 @@ the module imports, and each statement that it compiled to a trap. `--census FIL
 times each kind of MIR construct was lowered, `--show WORD` prints the MIR of each function whose name
 has that word, as a tree of statements, and `--stack-size BYTES` sets the stack of the main thread, which
 is 8 MiB otherwise.
+`--single-thread` compiles each `Spawn` to a failure to start the thread, so the module keeps its own
+memory and runs on a host without shared memory, such as a page that is not cross-origin isolated.
 
 A program of several crates is written crate by crate, each after the crates it uses, which are named
 after its root. The crate named by `--crate-name` is the one that has `main`:

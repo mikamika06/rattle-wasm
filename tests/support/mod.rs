@@ -63,6 +63,7 @@ pub struct Case {
     pub program: Program,
     pub root: ItemId,
     pub most_pages: Option<u32>,
+    pub single_thread: bool,
     name: String,
 }
 
@@ -72,6 +73,7 @@ impl Case {
             program: Program::new(CompilationConfig::new(128)),
             root: ItemId::root("test"),
             most_pages: None,
+            single_thread: false,
             name: String::from(name),
         }
     }
@@ -139,7 +141,9 @@ impl Case {
     }
 
     pub fn run_as(&self, input: &str, arguments: &[&str], variables: &[(&str, &str)]) -> Outcome {
-        let mut compiler = Compiler::new(&self.program, Options::new());
+        let mut options = Options::new();
+        options.single_thread = self.single_thread;
+        let mut compiler = Compiler::new(&self.program, options);
         let output = match compiler.build(self.id("main")) {
             Ok(output) => output,
             Err(reason) => panic!("{}: did not compile: {}", self.name, reason),
